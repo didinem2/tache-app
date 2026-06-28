@@ -47,7 +47,7 @@ export default function Parents() {
     getMoisPlanning, getWeeksForMonth, tachesHebdoNathys, tachesHebdoElisa, elisaPresente,
     getTachesMensuellesMois,
   } = usePlanning()
-  const [moisIdx, setMoisIdx] = useState(0)
+  const [moisIdx, setMoisIdx] = useState(null)
 
   if (hLoading || pLoading) return <div className="page-loading">Chargement…</div>
 
@@ -71,7 +71,12 @@ export default function Parents() {
     )
   }
 
-  const idx = Math.min(moisIdx, moisPlanning.length - 1)
+  const today = new Date()
+  const curMois = today.getMonth() + 1
+  const curAnnee = today.getFullYear()
+  const todayIdx = moisPlanning.findIndex(m => m.mois === curMois && m.annee === curAnnee)
+  const defaultIdx = todayIdx >= 0 ? todayIdx : moisPlanning.length - 1
+  const idx = moisIdx === null ? defaultIdx : Math.min(moisIdx, moisPlanning.length - 1)
   const { mois, annee } = moisPlanning[idx]
   const weeksForMonth = getWeeksForMonth(mois, annee)
   const moisLabel = moisSuivantLabel(mois, annee)
@@ -101,8 +106,8 @@ export default function Parents() {
           total={moisPlanning.length}
           mois={mois}
           annee={annee}
-          onPrev={() => setMoisIdx(i => i - 1)}
-          onNext={() => setMoisIdx(i => i + 1)}
+          onPrev={() => setMoisIdx(idx - 1)}
+          onNext={() => setMoisIdx(idx + 1)}
         />
 
         {/* ── Nathys ── */}
