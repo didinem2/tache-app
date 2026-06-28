@@ -342,6 +342,8 @@ body {
 }
 .admin-occ-user { font-weight: 600; color: var(--text); min-width: 5rem; }
 .admin-occ-task { color: var(--text); }
+.admin-occ-pair { display: inline-flex; align-items: center; gap: 0.35rem; }
+.admin-hebdo-block { margin-bottom: 1rem; }
 .admin-occ-unit { color: var(--muted); }
 .admin-occ-sep  { color: var(--border); margin: 0 0.2rem; font-size: 1rem; }
 .admin-occ-hint { margin-left: auto; font-style: italic; font-size: 0.78rem; color: #b45309; }

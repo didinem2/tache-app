@@ -3,8 +3,9 @@ import { TASK_IDS } from '../data/planning.js'
 import { usePlanning } from '../context/PlanningContext.jsx'
 
 export default function HistoryTable({ history }) {
-  const { tachesMensuelles } = usePlanning()
+  const { tachesMensuelles, tachesHebdoDefs } = usePlanning()
   const mensuelLabels = Object.fromEntries(tachesMensuelles.map(t => [t.id, t.label]))
+  const hebdoLabels = Object.fromEntries(tachesHebdoDefs.map(t => [t.id, t.label]))
   const [filterUser, setFilterUser] = useState('tous')
   const [filterWeek, setFilterWeek] = useState('toutes')
   const [filterTask, setFilterTask] = useState('toutes')
@@ -48,7 +49,7 @@ export default function HistoryTable({ history }) {
           Tâche :
           <select value={filterTask} onChange={e => setFilterTask(e.target.value)}>
             <option value="toutes">Toutes</option>
-            {Object.entries(TASK_IDS).map(([id, label]) => (
+            {Object.entries({ ...TASK_IDS, ...hebdoLabels, ...mensuelLabels }).map(([id, label]) => (
               <option key={id} value={id}>{label}</option>
             ))}
           </select>
@@ -76,7 +77,7 @@ export default function HistoryTable({ history }) {
                     {h.user === 'nathys' ? 'Nathys' : 'Elisa'}
                   </td>
                   <td>{h.week ? `S${h.week}` : `${h.mois}/${h.annee}`}</td>
-                  <td>{h.type === 'argent_donne' ? 'Argent de poche' : (TASK_IDS[h.task] ?? mensuelLabels[h.task] ?? h.task)}</td>
+                  <td>{h.type === 'argent_donne' ? 'Argent de poche' : (TASK_IDS[h.task] ?? hebdoLabels[h.task] ?? mensuelLabels[h.task] ?? h.task)}</td>
                   <td>{h.occurrence ?? '—'}</td>
                   <td>{new Date(h.completedAt ?? h.donneLe).toLocaleString('fr-FR')}</td>
                 </tr>

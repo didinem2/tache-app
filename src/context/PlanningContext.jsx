@@ -4,7 +4,8 @@ import {
   addDoc, updateDoc, deleteDoc, writeBatch, setDoc,
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
-import { TASK_IDS } from '../data/planning.js'
+
+const SEED_TACHE_HEBDO_LABEL = 'Mettre la table + débarrasser'
 
 export const SEED_SEMAINES = [
   { num: 19, label: '4 – 10 mai 2026',        mois: 5, annee: 2026, elisaPresente: true  },
@@ -31,6 +32,7 @@ export function PlanningProvider({ children }) {
   const [semaines, setSemaines] = useState([])
   const [loadingSemaines, setLoadingSemaines] = useState(true)
   const [tachesMensuelles, setTachesMensuelles] = useState([])
+  const [tachesHebdoDefs, setTachesHebdoDefs] = useState([])
   const [archivedMonths, setArchivedMonths] = useState([])
 
   const loading = loadingSemaines
@@ -49,6 +51,15 @@ export function PlanningProvider({ children }) {
     const unsub = onSnapshot(
       collection(db, 'tachesMensuelles'),
       snapshot => setTachesMensuelles(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))),
+      _err => {},
+    )
+    return unsub
+  }, [])
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, 'tachesHebdo'),
+      snapshot => setTachesHebdoDefs(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))),
       _err => {},
     )
     return unsub
@@ -78,24 +89,18 @@ export function PlanningProvider({ children }) {
   function tachesHebdoNathys(num) {
     const s = getSemaine(num)
     const def = s?.nathysOccurrences ?? (elisaPresente(num) ? 3 : 4)
-    const mt = s?.nathysMettreTable ?? def
-    const dt = s?.nathysDebarrasserTable ?? def
-    const tasks = []
-    if (mt > 0) tasks.push({ id: 'mettre_table',      label: TASK_IDS.mettre_table,      occurrences: mt })
-    if (dt > 0) tasks.push({ id: 'debarrasser_table', label: TASK_IDS.debarrasser_table, occurrences: dt })
-    return tasks
+    return tachesHebdoDefs
+      .map(t => ({ id: t.id, label: t.label, occurrences: s?.[`occNathys_${t.id}`] ?? def }))
+      .filter(t => t.occurrences > 0)
   }
 
   function tachesHebdoElisa(num) {
     if (!elisaPresente(num)) return []
     const s = getSemaine(num)
     const def = s?.elisaOccurrences ?? 4
-    const mt = s?.elisaMettreTable ?? def
-    const dt = s?.elisaDebarrasserTable ?? def
-    const tasks = []
-    if (mt > 0) tasks.push({ id: 'mettre_table',      label: TASK_IDS.mettre_table,      occurrences: mt })
-    if (dt > 0) tasks.push({ id: 'debarrasser_table', label: TASK_IDS.debarrasser_table, occurrences: dt })
-    return tasks
+    return tachesHebdoDefs
+      .map(t => ({ id: t.id, label: t.label, occurrences: s?.[`occElisa_${t.id}`] ?? def }))
+      .filter(t => t.occurrences > 0)
   }
 
   function getSemaineMois(num) {
@@ -175,6 +180,21 @@ export function PlanningProvider({ children }) {
     await batch.commit()
   }
 
+  // ── Tâches hebdomadaires (définitions globales) ──────────────────────────
+
+  async function addTacheHebdo(label) {
+    await addDoc(collection(db, 'tachesHebdo'), { label })
+  }
+
+  async function deleteTacheHebdo(id) {
+    await deleteDoc(doc(db, 'tachesHebdo', id))
+  }
+
+  async function seedTachesHebdo() {
+    if (tachesHebdoDefs.length > 0) return
+    await addDoc(collection(db, 'tachesHebdo'), { label: SEED_TACHE_HEBDO_LABEL })
+  }
+
   // ── Archivage des mois ────────────────────────────────────────────────────
 
   async function archiveMonth(mois, annee) {
@@ -192,7 +212,7 @@ export function PlanningProvider({ children }) {
 
   return (
     <PlanningContext.Provider value={{
-      semaines, tachesMensuelles, archivedMonths, loading,
+      semaines, tachesMensuelles, tachesHebdoDefs, archivedMonths, loading,
       getSemaine, elisaPresente,
       tachesHebdoNathys, tachesHebdoElisa,
       getSemaineMois, getMoisPlanning, getWeeksForMonth, getNumsSemaines,
@@ -200,6 +220,7 @@ export function PlanningProvider({ children }) {
       isMonthArchived, archiveMonth, unarchiveMonth,
       addSemaine, updateSemaine, deleteSemaine, seedSemaines,
       addTacheMensuelle, deleteTacheMensuelle, seedTachesMensuelles,
+      addTacheHebdo, deleteTacheHebdo, seedTachesHebdo,
     }}>
       {children}
     </PlanningContext.Provider>
