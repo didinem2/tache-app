@@ -5,7 +5,7 @@ import { usePlanning } from '../context/PlanningContext.jsx'
 export default function HistoryTable({ history }) {
   const { tachesMensuelles, tachesHebdoDefs } = usePlanning()
   const mensuelLabels = Object.fromEntries(tachesMensuelles.map(t => [t.id, t.label]))
-  const hebdoLabels = Object.fromEntries(tachesHebdoDefs.map(t => [t.id, t.label]))
+  const hebdoLabels = Object.fromEntries(tachesHebdoDefs.map(t => [t.taskId ?? t.id, t.label]))
   const [filterUser, setFilterUser] = useState('tous')
   const [filterWeek, setFilterWeek] = useState('toutes')
   const [filterTask, setFilterTask] = useState('toutes')
