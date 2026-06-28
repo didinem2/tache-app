@@ -19,8 +19,8 @@ export default function Admin() {
   const {
     semaines, loading,
     getMoisPlanning, isMonthArchived, archiveMonth, unarchiveMonth,
-    getTachesMensuellesMois,
-    tachesHebdoDefs, addTacheHebdo, deleteTacheHebdo, seedTachesHebdo,
+    getTachesMensuellesMois, getTachesHebdoSemaine,
+    addTacheHebdo, deleteTacheHebdo, seedTachesHebdo,
     addSemaine, updateSemaine, deleteSemaine, seedSemaines,
     addTacheMensuelle, deleteTacheMensuelle, seedTachesMensuelles,
   } = usePlanning()
@@ -31,7 +31,8 @@ export default function Admin() {
   const [occEdits, setOccEdits] = useState({})
   const [confirmTache, setConfirmTache] = useState(null)
   const [confirmTacheHebdo, setConfirmTacheHebdo] = useState(null)
-  const [newTacheHebdo, setNewTacheHebdo] = useState('')
+  // Formulaire d'ajout par semaine : { '<semaineId>': 'label en cours', ... }
+  const [newTacheHebdoBySemaine, setNewTacheHebdoBySemaine] = useState({})
   // Formulaire d'ajout par mois : { '5-2026': 'label en cours', ... }
   const [newTacheByMois, setNewTacheByMois] = useState({})
   const [showArchived, setShowArchived] = useState(false)
@@ -122,16 +123,16 @@ export default function Admin() {
     finally { setSaving(false) }
   }
 
-  // ── Tâches hebdomadaires CRUD (définitions globales) ─────────────────────
+  // ── Tâches hebdomadaires CRUD (par semaine) ───────────────────────────────
 
-  async function handleAddTacheHebdo(e) {
+  async function handleAddTacheHebdo(e, semaineId) {
     e.preventDefault()
-    const label = newTacheHebdo.trim()
+    const label = (newTacheHebdoBySemaine[semaineId] ?? '').trim()
     if (!label) return
     setSaving(true)
     try {
-      await addTacheHebdo(label)
-      setNewTacheHebdo('')
+      await addTacheHebdo(label, semaineId)
+      setNewTacheHebdoBySemaine(prev => ({ ...prev, [semaineId]: '' }))
     } catch (err) {
       alert('Erreur : ' + err.message)
     } finally {
@@ -148,9 +149,9 @@ export default function Admin() {
     }
   }
 
-  async function handleSeedTacheHebdo() {
+  async function handleSeedTacheHebdo(semaineId) {
     setSaving(true)
-    try { await seedTachesHebdo() }
+    try { await seedTachesHebdo(semaineId) }
     catch (err) { alert('Erreur : ' + err.message) }
     finally { setSaving(false) }
   }
@@ -233,51 +234,6 @@ export default function Admin() {
           </button>
         )}
 
-        {/* Tâches hebdomadaires — définitions globales, valables toutes les semaines */}
-        <section className="admin-mensuel-block admin-hebdo-block">
-          <div className="admin-mensuel-title">🔁 Tâches hebdomadaires</div>
-
-          {tachesHebdoDefs.length === 0 ? (
-            <div className="admin-mensuel-empty">
-              <p>Aucune tâche hebdomadaire.</p>
-              <button className="btn-seed" onClick={handleSeedTacheHebdo} disabled={saving}>
-                Initialiser "Mettre la table" / "Débarrasser"
-              </button>
-            </div>
-          ) : (
-            <div className="admin-mensuel-list">
-              {tachesHebdoDefs.map(t => (
-                <div key={t.id} className="admin-mensuel-row">
-                  <span className="admin-mensuel-label">{t.label}</span>
-                  <button
-                    className={`admin-del-btn ${confirmTacheHebdo === t.id ? 'confirm' : ''}`}
-                    onClick={() => handleDeleteTacheHebdo(t)}
-                  >
-                    {confirmTacheHebdo === t.id ? 'Confirmer ?' : '🗑'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <form className="admin-mensuel-form" onSubmit={handleAddTacheHebdo}>
-            <input
-              type="text"
-              className="admin-mensuel-input"
-              placeholder="Nouvelle tâche hebdomadaire…"
-              value={newTacheHebdo}
-              onChange={e => setNewTacheHebdo(e.target.value)}
-            />
-            <button
-              type="submit"
-              className="btn-add-semaine"
-              disabled={saving || !newTacheHebdo.trim()}
-            >
-              Ajouter
-            </button>
-          </form>
-        </section>
-
         {visibleMois.map(({ mois, annee }) => {
           const weeks = semaines.filter(s => s.mois === mois && s.annee === annee)
           const archived = isMonthArchived(mois, annee)
@@ -303,7 +259,10 @@ export default function Admin() {
 
               {/* Semaines */}
               <div className="admin-weeks">
-                {weeks.map(s => (
+                {weeks.map(s => {
+                  const weekTaches = getTachesHebdoSemaine(s.id)
+                  const newTacheHebdoLabel = newTacheHebdoBySemaine[s.id] ?? ''
+                  return (
                   <div key={s.id} className="admin-week-card">
                     <div className="admin-week-row">
                       <span className="admin-week-num">S{s.num}</span>
@@ -323,47 +282,94 @@ export default function Admin() {
                     </div>
 
                     <div className="admin-week-occurrences">
-                      {tachesHebdoDefs.length === 0 ? (
-                        <p className="admin-occ-hint">Aucune tâche hebdomadaire configurée.</p>
+                      {weekTaches.length === 0 ? (
+                        <p className="admin-occ-hint">Aucune tâche hebdomadaire pour cette semaine.</p>
                       ) : (
                         <>
                           <div className="admin-occ-row">
                             <span className="admin-occ-user">🌸 Nathys</span>
-                            {tachesHebdoDefs.map(t => (
-                              <span key={t.id} className="admin-occ-pair">
-                                <span className="admin-occ-task">{t.label}</span>
-                                <input
-                                  className="admin-occ-input"
-                                  type="number" min="0" max="7"
-                                  value={getNathysOcc(s, t.id)}
-                                  onChange={e => handleOccChange(s, `occNathys_${t.id}`, e.target.value)}
-                                />
-                              </span>
-                            ))}
+                            {weekTaches.map(t => {
+                              const tid = t.taskId ?? t.id
+                              return (
+                                <span key={t.id} className="admin-occ-pair">
+                                  <span className="admin-occ-task">{t.label}</span>
+                                  <input
+                                    className="admin-occ-input"
+                                    type="number" min="0"
+                                    value={getNathysOcc(s, tid)}
+                                    onChange={e => handleOccChange(s, `occNathys_${tid}`, e.target.value)}
+                                  />
+                                </span>
+                              )
+                            })}
                             <span className="admin-occ-unit">× / sem.</span>
                           </div>
                           {s.elisaPresente && (
                             <div className="admin-occ-row">
                               <span className="admin-occ-user">🦋 Elisa</span>
-                              {tachesHebdoDefs.map(t => (
-                                <span key={t.id} className="admin-occ-pair">
-                                  <span className="admin-occ-task">{t.label}</span>
-                                  <input
-                                    className="admin-occ-input"
-                                    type="number" min="0" max="7"
-                                    value={getElisaOcc(s, t.id)}
-                                    onChange={e => handleOccChange(s, `occElisa_${t.id}`, e.target.value)}
-                                  />
-                                </span>
-                              ))}
+                              {weekTaches.map(t => {
+                                const tid = t.taskId ?? t.id
+                                return (
+                                  <span key={t.id} className="admin-occ-pair">
+                                    <span className="admin-occ-task">{t.label}</span>
+                                    <input
+                                      className="admin-occ-input"
+                                      type="number" min="0"
+                                      value={getElisaOcc(s, tid)}
+                                      onChange={e => handleOccChange(s, `occElisa_${tid}`, e.target.value)}
+                                    />
+                                  </span>
+                                )
+                              })}
                               <span className="admin-occ-unit">× / sem.</span>
                             </div>
                           )}
                         </>
                       )}
                     </div>
+
+                    {/* Gestion des tâches hebdomadaires de cette semaine */}
+                    <div className="admin-week-tasks-manage">
+                      {weekTaches.length === 0 && (
+                        <button className="btn-seed" onClick={() => handleSeedTacheHebdo(s.id)} disabled={saving}>
+                          Initialiser "Mettre la table" / "Débarrasser"
+                        </button>
+                      )}
+                      {weekTaches.length > 0 && (
+                        <div className="admin-mensuel-list">
+                          {weekTaches.map(t => (
+                            <div key={t.id} className="admin-mensuel-row">
+                              <span className="admin-mensuel-label">{t.label}</span>
+                              <button
+                                className={`admin-del-btn ${confirmTacheHebdo === t.id ? 'confirm' : ''}`}
+                                onClick={() => handleDeleteTacheHebdo(t)}
+                              >
+                                {confirmTacheHebdo === t.id ? 'Confirmer ?' : '🗑'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <form className="admin-mensuel-form" onSubmit={e => handleAddTacheHebdo(e, s.id)}>
+                        <input
+                          type="text"
+                          className="admin-mensuel-input"
+                          placeholder="Nouvelle tâche pour cette semaine…"
+                          value={newTacheHebdoLabel}
+                          onChange={e => setNewTacheHebdoBySemaine(prev => ({ ...prev, [s.id]: e.target.value }))}
+                        />
+                        <button
+                          type="submit"
+                          className="btn-add-semaine"
+                          disabled={saving || !newTacheHebdoLabel.trim()}
+                        >
+                          Ajouter
+                        </button>
+                      </form>
+                    </div>
                   </div>
-                ))}
+                  )
+                })}
               </div>
 
               {/* Tâches mensuelles — même encart sur chaque mois */}

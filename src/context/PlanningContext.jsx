@@ -98,14 +98,20 @@ export function PlanningProvider({ children }) {
     return getSemaine(num)?.elisaPresente ?? false
   }
 
+  function getTachesHebdoSemaine(semaineId) {
+    return tachesHebdoDefs.filter(t => t.semaineId === semaineId)
+  }
+
   function tachesHebdoNathys(num) {
     const s = getSemaine(num)
-    const def = s?.nathysOccurrences ?? (elisaPresente(num) ? 3 : 4)
-    return tachesHebdoDefs
+    if (!s) return []
+    const def = s.nathysOccurrences ?? (elisaPresente(num) ? 3 : 4)
+    return getTachesHebdoSemaine(s.id)
       .map(t => {
-        const legacyField = LEGACY_OCC_FIELDS[t.id]?.nathys
-        const occ = s?.[`occNathys_${t.id}`] ?? (legacyField ? s?.[legacyField] : undefined) ?? def
-        return { id: t.id, label: t.label, occurrences: occ }
+        const tid = t.taskId ?? t.id
+        const legacyField = LEGACY_OCC_FIELDS[tid]?.nathys
+        const occ = s[`occNathys_${tid}`] ?? (legacyField ? s[legacyField] : undefined) ?? def
+        return { id: tid, label: t.label, occurrences: occ }
       })
       .filter(t => t.occurrences > 0)
   }
@@ -113,12 +119,14 @@ export function PlanningProvider({ children }) {
   function tachesHebdoElisa(num) {
     if (!elisaPresente(num)) return []
     const s = getSemaine(num)
-    const def = s?.elisaOccurrences ?? 4
-    return tachesHebdoDefs
+    if (!s) return []
+    const def = s.elisaOccurrences ?? 4
+    return getTachesHebdoSemaine(s.id)
       .map(t => {
-        const legacyField = LEGACY_OCC_FIELDS[t.id]?.elisa
-        const occ = s?.[`occElisa_${t.id}`] ?? (legacyField ? s?.[legacyField] : undefined) ?? def
-        return { id: t.id, label: t.label, occurrences: occ }
+        const tid = t.taskId ?? t.id
+        const legacyField = LEGACY_OCC_FIELDS[tid]?.elisa
+        const occ = s[`occElisa_${tid}`] ?? (legacyField ? s[legacyField] : undefined) ?? def
+        return { id: tid, label: t.label, occurrences: occ }
       })
       .filter(t => t.occurrences > 0)
   }
@@ -200,21 +208,21 @@ export function PlanningProvider({ children }) {
     await batch.commit()
   }
 
-  // ── Tâches hebdomadaires (définitions globales) ──────────────────────────
+  // ── Tâches hebdomadaires (rattachées à une semaine précise) ──────────────
 
-  async function addTacheHebdo(label) {
-    await addDoc(collection(db, 'tachesHebdo'), { label })
+  async function addTacheHebdo(label, semaineId) {
+    await addDoc(collection(db, 'tachesHebdo'), { label, semaineId })
   }
 
   async function deleteTacheHebdo(id) {
     await deleteDoc(doc(db, 'tachesHebdo', id))
   }
 
-  async function seedTachesHebdo() {
-    if (tachesHebdoDefs.length > 0) return
+  async function seedTachesHebdo(semaineId) {
+    if (getTachesHebdoSemaine(semaineId).length > 0) return
     const batch = writeBatch(db)
     SEED_TACHES_HEBDO.forEach(t => {
-      batch.set(doc(db, 'tachesHebdo', t.id), { label: t.label })
+      batch.set(doc(collection(db, 'tachesHebdo')), { label: t.label, semaineId, taskId: t.id })
     })
     await batch.commit()
   }
@@ -240,7 +248,7 @@ export function PlanningProvider({ children }) {
       getSemaine, elisaPresente,
       tachesHebdoNathys, tachesHebdoElisa,
       getSemaineMois, getMoisPlanning, getWeeksForMonth, getNumsSemaines,
-      getTachesMensuellesMois,
+      getTachesMensuellesMois, getTachesHebdoSemaine,
       isMonthArchived, archiveMonth, unarchiveMonth,
       addSemaine, updateSemaine, deleteSemaine, seedSemaines,
       addTacheMensuelle, deleteTacheMensuelle, seedTachesMensuelles,

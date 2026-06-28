@@ -343,7 +343,13 @@ body {
 .admin-occ-user { font-weight: 600; color: var(--text); min-width: 5rem; }
 .admin-occ-task { color: var(--text); }
 .admin-occ-pair { display: inline-flex; align-items: center; gap: 0.35rem; }
-.admin-hebdo-block { margin-bottom: 1rem; }
+.admin-week-tasks-manage {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+}
+.admin-week-tasks-manage .admin-mensuel-list { margin-bottom: 0.4rem; }
+.admin-week-tasks-manage .admin-mensuel-row { font-size: 0.82rem; padding: 0.2rem 0; }
 .admin-occ-unit { color: var(--muted); }
 .admin-occ-sep  { color: var(--border); margin: 0 0.2rem; font-size: 1rem; }
 .admin-occ-hint { margin-left: auto; font-style: italic; font-size: 0.78rem; color: #b45309; }

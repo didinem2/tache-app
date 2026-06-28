@@ -5,7 +5,7 @@ import { usePlanning } from '../context/PlanningContext.jsx'
 export default function ExportButton({ history }) {
   const { getNumsSemaines, tachesMensuelles, tachesHebdoDefs } = usePlanning()
   const mensuelLabels = Object.fromEntries(tachesMensuelles.map(t => [t.id, t.label]))
-  const hebdoLabels = Object.fromEntries(tachesHebdoDefs.map(t => [t.id, t.label]))
+  const hebdoLabels = Object.fromEntries(tachesHebdoDefs.map(t => [t.taskId ?? t.id, t.label]))
 
   function handleExport() {
     // Feuille 1 : Résumé par semaine et par enfant
