@@ -5,7 +5,19 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
 
-const SEED_TACHE_HEBDO_LABEL = 'Mettre la table + débarrasser'
+// IDs fixes identiques à l'ancien système pour conserver l'historique existant
+// (coches déjà faites) et les occurrences déjà configurées par semaine.
+const SEED_TACHES_HEBDO = [
+  { id: 'mettre_table',      label: 'Mettre la table' },
+  { id: 'debarrasser_table', label: 'Débarrasser la table' },
+]
+
+// Anciens champs d'occurrence par tâche, conservés en fallback pour ne pas
+// perdre les réglages déjà saisis avant le passage au système paramétrable.
+export const LEGACY_OCC_FIELDS = {
+  mettre_table:      { nathys: 'nathysMettreTable',     elisa: 'elisaMettreTable' },
+  debarrasser_table: { nathys: 'nathysDebarrasserTable', elisa: 'elisaDebarrasserTable' },
+}
 
 export const SEED_SEMAINES = [
   { num: 19, label: '4 – 10 mai 2026',        mois: 5, annee: 2026, elisaPresente: true  },
@@ -90,7 +102,11 @@ export function PlanningProvider({ children }) {
     const s = getSemaine(num)
     const def = s?.nathysOccurrences ?? (elisaPresente(num) ? 3 : 4)
     return tachesHebdoDefs
-      .map(t => ({ id: t.id, label: t.label, occurrences: s?.[`occNathys_${t.id}`] ?? def }))
+      .map(t => {
+        const legacyField = LEGACY_OCC_FIELDS[t.id]?.nathys
+        const occ = s?.[`occNathys_${t.id}`] ?? (legacyField ? s?.[legacyField] : undefined) ?? def
+        return { id: t.id, label: t.label, occurrences: occ }
+      })
       .filter(t => t.occurrences > 0)
   }
 
@@ -99,7 +115,11 @@ export function PlanningProvider({ children }) {
     const s = getSemaine(num)
     const def = s?.elisaOccurrences ?? 4
     return tachesHebdoDefs
-      .map(t => ({ id: t.id, label: t.label, occurrences: s?.[`occElisa_${t.id}`] ?? def }))
+      .map(t => {
+        const legacyField = LEGACY_OCC_FIELDS[t.id]?.elisa
+        const occ = s?.[`occElisa_${t.id}`] ?? (legacyField ? s?.[legacyField] : undefined) ?? def
+        return { id: t.id, label: t.label, occurrences: occ }
+      })
       .filter(t => t.occurrences > 0)
   }
 
@@ -192,7 +212,11 @@ export function PlanningProvider({ children }) {
 
   async function seedTachesHebdo() {
     if (tachesHebdoDefs.length > 0) return
-    await addDoc(collection(db, 'tachesHebdo'), { label: SEED_TACHE_HEBDO_LABEL })
+    const batch = writeBatch(db)
+    SEED_TACHES_HEBDO.forEach(t => {
+      batch.set(doc(db, 'tachesHebdo', t.id), { label: t.label })
+    })
+    await batch.commit()
   }
 
   // ── Archivage des mois ────────────────────────────────────────────────────

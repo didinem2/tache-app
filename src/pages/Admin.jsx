@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PinGate from '../components/PinGate.jsx'
-import { usePlanning } from '../context/PlanningContext.jsx'
+import { usePlanning, LEGACY_OCC_FIELDS } from '../context/PlanningContext.jsx'
 import { MOIS_NOMS } from '../data/planning.js'
 
 const MOIS_OPTIONS = [1,2,3,4,5,6,7,8,9,10,11,12]
@@ -50,13 +50,15 @@ export default function Admin() {
   function getNathysOcc(s, taskId) {
     const def = s.nathysOccurrences ?? (s.elisaPresente ? 3 : 4)
     const field = `occNathys_${taskId}`
-    return occEdits[s.id]?.[field] ?? s[field] ?? def
+    const legacyField = LEGACY_OCC_FIELDS[taskId]?.nathys
+    return occEdits[s.id]?.[field] ?? s[field] ?? (legacyField ? s[legacyField] : undefined) ?? def
   }
 
   function getElisaOcc(s, taskId) {
     const def = s.elisaOccurrences ?? 4
     const field = `occElisa_${taskId}`
-    return occEdits[s.id]?.[field] ?? s[field] ?? def
+    const legacyField = LEGACY_OCC_FIELDS[taskId]?.elisa
+    return occEdits[s.id]?.[field] ?? s[field] ?? (legacyField ? s[legacyField] : undefined) ?? def
   }
 
   // Sauvegarde immédiate avec debounce 600ms — plus fiable que onBlur sur mobile
@@ -239,7 +241,7 @@ export default function Admin() {
             <div className="admin-mensuel-empty">
               <p>Aucune tâche hebdomadaire.</p>
               <button className="btn-seed" onClick={handleSeedTacheHebdo} disabled={saving}>
-                Initialiser "Mettre la table + débarrasser"
+                Initialiser "Mettre la table" / "Débarrasser"
               </button>
             </div>
           ) : (
