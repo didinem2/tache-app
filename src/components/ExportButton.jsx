@@ -1,12 +1,17 @@
 import * as XLSX from 'xlsx'
-import { TASK_IDS, SEMAINES } from '../data/planning.js'
+import { TASK_IDS } from '../data/planning.js'
+import { usePlanning } from '../context/PlanningContext.jsx'
 
 export default function ExportButton({ history }) {
+  const { getNumsSemaines, tachesMensuelles, tachesHebdoDefs } = usePlanning()
+  const mensuelLabels = Object.fromEntries(tachesMensuelles.map(t => [t.id, t.label]))
+  const hebdoLabels = Object.fromEntries(tachesHebdoDefs.map(t => [t.id, t.label]))
+
   function handleExport() {
     // Feuille 1 : Résumé par semaine et par enfant
     const resume = []
     const users = ['nathys', 'elisa']
-    SEMAINES.forEach(week => {
+    getNumsSemaines().forEach(week => {
       users.forEach(user => {
         const entries = history.filter(h => h.week === week && h.user === user)
         if (entries.length > 0) {
@@ -26,7 +31,7 @@ export default function ExportButton({ history }) {
       .map(h => ({
         Enfant: h.user === 'nathys' ? 'Nathys' : 'Elisa',
         Semaine: h.week ? `S${h.week}` : `${h.mois}/${h.annee}`,
-        Tâche: TASK_IDS[h.task] ?? h.task,
+        Tâche: TASK_IDS[h.task] ?? hebdoLabels[h.task] ?? mensuelLabels[h.task] ?? h.task,
         Occurrence: h.occurrence ?? '—',
         'Date/Heure': new Date(h.completedAt).toLocaleString('fr-FR'),
       }))

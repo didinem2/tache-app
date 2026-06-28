@@ -4,7 +4,20 @@ import {
   addDoc, updateDoc, deleteDoc, writeBatch, setDoc,
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
-import { TASK_IDS } from '../data/planning.js'
+
+// IDs fixes identiques à l'ancien système pour conserver l'historique existant
+// (coches déjà faites) et les occurrences déjà configurées par semaine.
+const SEED_TACHES_HEBDO = [
+  { id: 'mettre_table',      label: 'Mettre la table' },
+  { id: 'debarrasser_table', label: 'Débarrasser la table' },
+]
+
+// Anciens champs d'occurrence par tâche, conservés en fallback pour ne pas
+// perdre les réglages déjà saisis avant le passage au système paramétrable.
+export const LEGACY_OCC_FIELDS = {
+  mettre_table:      { nathys: 'nathysMettreTable',     elisa: 'elisaMettreTable' },
+  debarrasser_table: { nathys: 'nathysDebarrasserTable', elisa: 'elisaDebarrasserTable' },
+}
 
 export const SEED_SEMAINES = [
   { num: 19, label: '4 – 10 mai 2026',        mois: 5, annee: 2026, elisaPresente: true  },
@@ -31,6 +44,7 @@ export function PlanningProvider({ children }) {
   const [semaines, setSemaines] = useState([])
   const [loadingSemaines, setLoadingSemaines] = useState(true)
   const [tachesMensuelles, setTachesMensuelles] = useState([])
+  const [tachesHebdoDefs, setTachesHebdoDefs] = useState([])
   const [archivedMonths, setArchivedMonths] = useState([])
 
   const loading = loadingSemaines
@@ -49,6 +63,15 @@ export function PlanningProvider({ children }) {
     const unsub = onSnapshot(
       collection(db, 'tachesMensuelles'),
       snapshot => setTachesMensuelles(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))),
+      _err => {},
+    )
+    return unsub
+  }, [])
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, 'tachesHebdo'),
+      snapshot => setTachesHebdoDefs(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))),
       _err => {},
     )
     return unsub
@@ -78,24 +101,26 @@ export function PlanningProvider({ children }) {
   function tachesHebdoNathys(num) {
     const s = getSemaine(num)
     const def = s?.nathysOccurrences ?? (elisaPresente(num) ? 3 : 4)
-    const mt = s?.nathysMettreTable ?? def
-    const dt = s?.nathysDebarrasserTable ?? def
-    const tasks = []
-    if (mt > 0) tasks.push({ id: 'mettre_table',      label: TASK_IDS.mettre_table,      occurrences: mt })
-    if (dt > 0) tasks.push({ id: 'debarrasser_table', label: TASK_IDS.debarrasser_table, occurrences: dt })
-    return tasks
+    return tachesHebdoDefs
+      .map(t => {
+        const legacyField = LEGACY_OCC_FIELDS[t.id]?.nathys
+        const occ = s?.[`occNathys_${t.id}`] ?? (legacyField ? s?.[legacyField] : undefined) ?? def
+        return { id: t.id, label: t.label, occurrences: occ }
+      })
+      .filter(t => t.occurrences > 0)
   }
 
   function tachesHebdoElisa(num) {
     if (!elisaPresente(num)) return []
     const s = getSemaine(num)
     const def = s?.elisaOccurrences ?? 4
-    const mt = s?.elisaMettreTable ?? def
-    const dt = s?.elisaDebarrasserTable ?? def
-    const tasks = []
-    if (mt > 0) tasks.push({ id: 'mettre_table',      label: TASK_IDS.mettre_table,      occurrences: mt })
-    if (dt > 0) tasks.push({ id: 'debarrasser_table', label: TASK_IDS.debarrasser_table, occurrences: dt })
-    return tasks
+    return tachesHebdoDefs
+      .map(t => {
+        const legacyField = LEGACY_OCC_FIELDS[t.id]?.elisa
+        const occ = s?.[`occElisa_${t.id}`] ?? (legacyField ? s?.[legacyField] : undefined) ?? def
+        return { id: t.id, label: t.label, occurrences: occ }
+      })
+      .filter(t => t.occurrences > 0)
   }
 
   function getSemaineMois(num) {
@@ -175,6 +200,25 @@ export function PlanningProvider({ children }) {
     await batch.commit()
   }
 
+  // ── Tâches hebdomadaires (définitions globales) ──────────────────────────
+
+  async function addTacheHebdo(label) {
+    await addDoc(collection(db, 'tachesHebdo'), { label })
+  }
+
+  async function deleteTacheHebdo(id) {
+    await deleteDoc(doc(db, 'tachesHebdo', id))
+  }
+
+  async function seedTachesHebdo() {
+    if (tachesHebdoDefs.length > 0) return
+    const batch = writeBatch(db)
+    SEED_TACHES_HEBDO.forEach(t => {
+      batch.set(doc(db, 'tachesHebdo', t.id), { label: t.label })
+    })
+    await batch.commit()
+  }
+
   // ── Archivage des mois ────────────────────────────────────────────────────
 
   async function archiveMonth(mois, annee) {
@@ -192,7 +236,7 @@ export function PlanningProvider({ children }) {
 
   return (
     <PlanningContext.Provider value={{
-      semaines, tachesMensuelles, archivedMonths, loading,
+      semaines, tachesMensuelles, tachesHebdoDefs, archivedMonths, loading,
       getSemaine, elisaPresente,
       tachesHebdoNathys, tachesHebdoElisa,
       getSemaineMois, getMoisPlanning, getWeeksForMonth, getNumsSemaines,
@@ -200,6 +244,7 @@ export function PlanningProvider({ children }) {
       isMonthArchived, archiveMonth, unarchiveMonth,
       addSemaine, updateSemaine, deleteSemaine, seedSemaines,
       addTacheMensuelle, deleteTacheMensuelle, seedTachesMensuelles,
+      addTacheHebdo, deleteTacheHebdo, seedTachesHebdo,
     }}>
       {children}
     </PlanningContext.Provider>

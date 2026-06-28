@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PinGate from '../components/PinGate.jsx'
-import { usePlanning } from '../context/PlanningContext.jsx'
+import { usePlanning, LEGACY_OCC_FIELDS } from '../context/PlanningContext.jsx'
 import { MOIS_NOMS } from '../data/planning.js'
 
 const MOIS_OPTIONS = [1,2,3,4,5,6,7,8,9,10,11,12]
@@ -20,6 +20,7 @@ export default function Admin() {
     semaines, loading,
     getMoisPlanning, isMonthArchived, archiveMonth, unarchiveMonth,
     getTachesMensuellesMois,
+    tachesHebdoDefs, addTacheHebdo, deleteTacheHebdo, seedTachesHebdo,
     addSemaine, updateSemaine, deleteSemaine, seedSemaines,
     addTacheMensuelle, deleteTacheMensuelle, seedTachesMensuelles,
   } = usePlanning()
@@ -29,6 +30,8 @@ export default function Admin() {
   const [confirm, setConfirm] = useState(null)
   const [occEdits, setOccEdits] = useState({})
   const [confirmTache, setConfirmTache] = useState(null)
+  const [confirmTacheHebdo, setConfirmTacheHebdo] = useState(null)
+  const [newTacheHebdo, setNewTacheHebdo] = useState('')
   // Formulaire d'ajout par mois : { '5-2026': 'label en cours', ... }
   const [newTacheByMois, setNewTacheByMois] = useState({})
   const [showArchived, setShowArchived] = useState(false)
@@ -44,14 +47,18 @@ export default function Admin() {
 
   // ── Occurrences ───────────────────────────────────────────────────────────
 
-  function getNathysOcc(s, field) {
+  function getNathysOcc(s, taskId) {
     const def = s.nathysOccurrences ?? (s.elisaPresente ? 3 : 4)
-    return occEdits[s.id]?.[field] ?? s[field] ?? def
+    const field = `occNathys_${taskId}`
+    const legacyField = LEGACY_OCC_FIELDS[taskId]?.nathys
+    return occEdits[s.id]?.[field] ?? s[field] ?? (legacyField ? s[legacyField] : undefined) ?? def
   }
 
-  function getElisaOcc(s, field) {
+  function getElisaOcc(s, taskId) {
     const def = s.elisaOccurrences ?? 4
-    return occEdits[s.id]?.[field] ?? s[field] ?? def
+    const field = `occElisa_${taskId}`
+    const legacyField = LEGACY_OCC_FIELDS[taskId]?.elisa
+    return occEdits[s.id]?.[field] ?? s[field] ?? (legacyField ? s[legacyField] : undefined) ?? def
   }
 
   // Sauvegarde immédiate avec debounce 600ms — plus fiable que onBlur sur mobile
@@ -111,6 +118,39 @@ export default function Admin() {
   async function handleSeed() {
     setSaving(true)
     try { await seedSemaines() }
+    catch (err) { alert('Erreur : ' + err.message) }
+    finally { setSaving(false) }
+  }
+
+  // ── Tâches hebdomadaires CRUD (définitions globales) ─────────────────────
+
+  async function handleAddTacheHebdo(e) {
+    e.preventDefault()
+    const label = newTacheHebdo.trim()
+    if (!label) return
+    setSaving(true)
+    try {
+      await addTacheHebdo(label)
+      setNewTacheHebdo('')
+    } catch (err) {
+      alert('Erreur : ' + err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDeleteTacheHebdo(t) {
+    if (confirmTacheHebdo === t.id) {
+      try { await deleteTacheHebdo(t.id) } catch (err) { alert('Erreur : ' + err.message) }
+      setConfirmTacheHebdo(null)
+    } else {
+      setConfirmTacheHebdo(t.id)
+    }
+  }
+
+  async function handleSeedTacheHebdo() {
+    setSaving(true)
+    try { await seedTachesHebdo() }
     catch (err) { alert('Erreur : ' + err.message) }
     finally { setSaving(false) }
   }
@@ -193,6 +233,51 @@ export default function Admin() {
           </button>
         )}
 
+        {/* Tâches hebdomadaires — définitions globales, valables toutes les semaines */}
+        <section className="admin-mensuel-block admin-hebdo-block">
+          <div className="admin-mensuel-title">🔁 Tâches hebdomadaires</div>
+
+          {tachesHebdoDefs.length === 0 ? (
+            <div className="admin-mensuel-empty">
+              <p>Aucune tâche hebdomadaire.</p>
+              <button className="btn-seed" onClick={handleSeedTacheHebdo} disabled={saving}>
+                Initialiser "Mettre la table" / "Débarrasser"
+              </button>
+            </div>
+          ) : (
+            <div className="admin-mensuel-list">
+              {tachesHebdoDefs.map(t => (
+                <div key={t.id} className="admin-mensuel-row">
+                  <span className="admin-mensuel-label">{t.label}</span>
+                  <button
+                    className={`admin-del-btn ${confirmTacheHebdo === t.id ? 'confirm' : ''}`}
+                    onClick={() => handleDeleteTacheHebdo(t)}
+                  >
+                    {confirmTacheHebdo === t.id ? 'Confirmer ?' : '🗑'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form className="admin-mensuel-form" onSubmit={handleAddTacheHebdo}>
+            <input
+              type="text"
+              className="admin-mensuel-input"
+              placeholder="Nouvelle tâche hebdomadaire…"
+              value={newTacheHebdo}
+              onChange={e => setNewTacheHebdo(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn-add-semaine"
+              disabled={saving || !newTacheHebdo.trim()}
+            >
+              Ajouter
+            </button>
+          </form>
+        </section>
+
         {visibleMois.map(({ mois, annee }) => {
           const weeks = semaines.filter(s => s.mois === mois && s.annee === annee)
           const archived = isMonthArchived(mois, annee)
@@ -238,45 +323,43 @@ export default function Admin() {
                     </div>
 
                     <div className="admin-week-occurrences">
-                      <div className="admin-occ-row">
-                        <span className="admin-occ-user">🌸 Nathys</span>
-                        <span className="admin-occ-task">Mettre table</span>
-                        <input
-                          className="admin-occ-input"
-                          type="number" min="0" max="7"
-                          value={getNathysOcc(s, 'nathysMettreTable')}
-                          onChange={e => handleOccChange(s, 'nathysMettreTable', e.target.value)}
-                        />
-                        <span className="admin-occ-sep">|</span>
-                        <span className="admin-occ-task">Débarrasser</span>
-                        <input
-                          className="admin-occ-input"
-                          type="number" min="0" max="7"
-                          value={getNathysOcc(s, 'nathysDebarrasserTable')}
-                          onChange={e => handleOccChange(s, 'nathysDebarrasserTable', e.target.value)}
-                        />
-                        <span className="admin-occ-unit">× / sem.</span>
-                      </div>
-                      {s.elisaPresente && (
-                        <div className="admin-occ-row">
-                          <span className="admin-occ-user">🦋 Elisa</span>
-                          <span className="admin-occ-task">Mettre table</span>
-                          <input
-                            className="admin-occ-input"
-                            type="number" min="0" max="7"
-                            value={getElisaOcc(s, 'elisaMettreTable')}
-                            onChange={e => handleOccChange(s, 'elisaMettreTable', e.target.value)}
-                          />
-                          <span className="admin-occ-sep">|</span>
-                          <span className="admin-occ-task">Débarrasser</span>
-                          <input
-                            className="admin-occ-input"
-                            type="number" min="0" max="7"
-                            value={getElisaOcc(s, 'elisaDebarrasserTable')}
-                            onChange={e => handleOccChange(s, 'elisaDebarrasserTable', e.target.value)}
-                          />
-                          <span className="admin-occ-unit">× / sem.</span>
-                        </div>
+                      {tachesHebdoDefs.length === 0 ? (
+                        <p className="admin-occ-hint">Aucune tâche hebdomadaire configurée.</p>
+                      ) : (
+                        <>
+                          <div className="admin-occ-row">
+                            <span className="admin-occ-user">🌸 Nathys</span>
+                            {tachesHebdoDefs.map(t => (
+                              <span key={t.id} className="admin-occ-pair">
+                                <span className="admin-occ-task">{t.label}</span>
+                                <input
+                                  className="admin-occ-input"
+                                  type="number" min="0" max="7"
+                                  value={getNathysOcc(s, t.id)}
+                                  onChange={e => handleOccChange(s, `occNathys_${t.id}`, e.target.value)}
+                                />
+                              </span>
+                            ))}
+                            <span className="admin-occ-unit">× / sem.</span>
+                          </div>
+                          {s.elisaPresente && (
+                            <div className="admin-occ-row">
+                              <span className="admin-occ-user">🦋 Elisa</span>
+                              {tachesHebdoDefs.map(t => (
+                                <span key={t.id} className="admin-occ-pair">
+                                  <span className="admin-occ-task">{t.label}</span>
+                                  <input
+                                    className="admin-occ-input"
+                                    type="number" min="0" max="7"
+                                    value={getElisaOcc(s, t.id)}
+                                    onChange={e => handleOccChange(s, `occElisa_${t.id}`, e.target.value)}
+                                  />
+                                </span>
+                              ))}
+                              <span className="admin-occ-unit">× / sem.</span>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
