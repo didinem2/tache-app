@@ -295,7 +295,7 @@ export default function Admin() {
                                   <span className="admin-occ-task">{t.label}</span>
                                   <input
                                     className="admin-occ-input"
-                                    type="number" min="0" max="7"
+                                    type="number" min="0"
                                     value={getNathysOcc(s, tid)}
                                     onChange={e => handleOccChange(s, `occNathys_${tid}`, e.target.value)}
                                   />
@@ -314,7 +314,7 @@ export default function Admin() {
                                     <span className="admin-occ-task">{t.label}</span>
                                     <input
                                       className="admin-occ-input"
-                                      type="number" min="0" max="7"
+                                      type="number" min="0"
                                       value={getElisaOcc(s, tid)}
                                       onChange={e => handleOccChange(s, `occElisa_${tid}`, e.target.value)}
                                     />
